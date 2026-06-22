@@ -268,6 +268,14 @@ class TestRegisterAgentDecorator:
 class TestLocalhostRecognition:
     """Tests for Localhost compatibility with ComputerAgent tool resolution."""
 
+    @staticmethod
+    def _make_fake_localhost_class():
+        class FakeLocalhost:
+            def __repr__(self):
+                return "Localhost()"
+
+        return FakeLocalhost
+
     @pytest.mark.asyncio
     async def test_sandbox_detection_survives_missing_localhost_export(self, monkeypatch):
         """Sandbox support should still work if cua_sandbox lacks a Localhost root export."""
@@ -307,28 +315,81 @@ class TestLocalhostRecognition:
 
             importlib.reload(computers_module)
 
-    def test_is_agent_computer_accepts_localhost(self):
-        """Localhost should be treated as a computer tool."""
-        localhost_mod = pytest.importorskip("cua_sandbox.localhost")
+    def test_is_agent_computer_accepts_localhost_like_object(self, monkeypatch):
+        """A Localhost-like object should be treated as a computer tool."""
+        import cua_agent.computers as computers_module
 
-        host = localhost_mod.Localhost()
+        fake_localhost = self._make_fake_localhost_class()
+        monkeypatch.setattr(computers_module, "cuaLocalhost", fake_localhost)
+
+        host = fake_localhost()
         assert is_agent_computer(host)
 
     @pytest.mark.asyncio
-    async def test_make_computer_handler_accepts_localhost(self):
-        """Localhost should produce a computer handler instead of an unknown-tool warning."""
+    async def test_make_computer_handler_accepts_localhost_like_object(self, monkeypatch):
+        """A Localhost-like object should produce a computer handler."""
+        import cua_agent.computers as computers_module
         from cua_agent.computers import make_computer_handler
         from cua_agent.computers.sandbox import SandboxComputerHandler
-        localhost_mod = pytest.importorskip("cua_sandbox.localhost")
 
-        host = localhost_mod.Localhost()
+        fake_localhost = self._make_fake_localhost_class()
+        monkeypatch.setattr(computers_module, "cuaLocalhost", fake_localhost)
+
+        host = fake_localhost()
         handler = await make_computer_handler(host)
 
         assert isinstance(handler, SandboxComputerHandler)
 
     @pytest.mark.asyncio
-    async def test_openai_agent_loop_accepts_localhost_as_computer_tool(self, capsys):
-        """Issue #1897 regression: Localhost should become a computer tool for openai/gpt-5.4."""
+    async def test_openai_agent_loop_accepts_localhost_like_tool_as_computer_tool(
+        self, monkeypatch, capsys
+    ):
+        """Issue #1897 regression: Localhost-like tools should become computer tools."""
+        from cua_agent.agent import ComputerAgent
+        import cua_agent.computers as computers_module
+        from cua_agent.computers.sandbox import SandboxComputerHandler
+
+        fake_localhost = self._make_fake_localhost_class()
+        monkeypatch.setattr(computers_module, "cuaLocalhost", fake_localhost)
+
+        host = fake_localhost()
+        agent = ComputerAgent(model="openai/gpt-5.4", tools=[host])
+
+        await agent._initialize_computers()
+        captured = capsys.readouterr()
+
+        assert "Unknown tool type: Localhost()" not in captured.out
+        assert isinstance(agent.computer_handler, SandboxComputerHandler)
+        assert agent.tool_schemas == [{"type": "computer", "computer": host}]
+
+    @pytest.mark.asyncio
+    async def test_browser_only_model_rejects_localhost_like_tool_without_browser_interface(
+        self, monkeypatch
+    ):
+        """Browser-only models should fail fast for Localhost-like tools."""
+        from cua_agent.agent import ComputerAgent
+        import cua_agent.computers as computers_module
+
+        fara_config = AgentConfigInfo(
+            agent_class=MockAgentConfig,
+            models_regex=r"(?i).*fara.*",
+            priority=0,
+            tool_type="browser",
+        )
+
+        fake_localhost = self._make_fake_localhost_class()
+        monkeypatch.setattr(computers_module, "cuaLocalhost", fake_localhost)
+
+        host = fake_localhost()
+
+        with patch("cua_agent.agent.find_agent_config", return_value=fara_config):
+            agent = ComputerAgent(model="cua/microsoft/fara-7b", tools=[host])
+            with pytest.raises(ValueError, match="does not expose a browser interface"):
+                await agent._resolve_tools(agent.tools, "browser")
+
+    @pytest.mark.asyncio
+    async def test_actual_localhost_connect_integrates_with_openai_agent_loop(self, capsys):
+        """Integration check for the real cua_sandbox.Localhost optional dependency."""
         from cua_agent.agent import ComputerAgent
         from cua_agent.computers.sandbox import SandboxComputerHandler
 
@@ -343,27 +404,6 @@ class TestLocalhostRecognition:
             assert "Unknown tool type: Localhost()" not in captured.out
             assert isinstance(agent.computer_handler, SandboxComputerHandler)
             assert agent.tool_schemas == [{"type": "computer", "computer": host}]
-
-    @pytest.mark.asyncio
-    async def test_browser_only_model_rejects_localhost_without_browser_interface(self):
-        """Browser-only models should fail fast for Localhost instead of auto-wrapping."""
-        from cua_agent.agent import ComputerAgent
-
-        localhost_mod = pytest.importorskip("cua_sandbox.localhost")
-
-        fara_config = AgentConfigInfo(
-            agent_class=MockAgentConfig,
-            models_regex=r"(?i).*fara.*",
-            priority=0,
-            tool_type="browser",
-        )
-
-        host = localhost_mod.Localhost()
-
-        with patch("cua_agent.agent.find_agent_config", return_value=fara_config):
-            agent = ComputerAgent(model="cua/microsoft/fara-7b", tools=[host])
-            with pytest.raises(ValueError, match="does not expose a browser interface"):
-                await agent._resolve_tools(agent.tools, "browser")
 
 
 class TestSandboxComputerHandler:
