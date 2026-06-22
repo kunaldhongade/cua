@@ -345,8 +345,8 @@ class TestLocalhostRecognition:
         self, monkeypatch, capsys
     ):
         """Issue #1897 regression: Localhost-like tools should become computer tools."""
-        from cua_agent.agent import ComputerAgent
         import cua_agent.computers as computers_module
+        from cua_agent.agent import ComputerAgent
         from cua_agent.computers.sandbox import SandboxComputerHandler
 
         fake_localhost = self._make_fake_localhost_class()
@@ -367,8 +367,8 @@ class TestLocalhostRecognition:
         self, monkeypatch
     ):
         """Browser-only models should fail fast for Localhost-like tools."""
-        from cua_agent.agent import ComputerAgent
         import cua_agent.computers as computers_module
+        from cua_agent.agent import ComputerAgent
 
         fara_config = AgentConfigInfo(
             agent_class=MockAgentConfig,
