@@ -334,15 +334,15 @@ class TestLocalhostRecognition:
 
         localhost_mod = pytest.importorskip("cua_sandbox.localhost")
 
-        host = localhost_mod.Localhost()
-        agent = ComputerAgent(model="openai/gpt-5.4", tools=[host])
+        async with localhost_mod.Localhost.connect() as host:
+            agent = ComputerAgent(model="openai/gpt-5.4", tools=[host])
 
-        await agent._initialize_computers()
-        captured = capsys.readouterr()
+            await agent._initialize_computers()
+            captured = capsys.readouterr()
 
-        assert "Unknown tool type: Localhost()" not in captured.out
-        assert isinstance(agent.computer_handler, SandboxComputerHandler)
-        assert agent.tool_schemas == [{"type": "computer", "computer": host}]
+            assert "Unknown tool type: Localhost()" not in captured.out
+            assert isinstance(agent.computer_handler, SandboxComputerHandler)
+            assert agent.tool_schemas == [{"type": "computer", "computer": host}]
 
     @pytest.mark.asyncio
     async def test_browser_only_model_rejects_localhost_without_browser_interface(self):
