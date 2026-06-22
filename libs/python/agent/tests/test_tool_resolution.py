@@ -8,8 +8,11 @@ Tests that:
 4. Custom function tools pass through unchanged
 """
 
+import importlib
+import sys
+import types
 import warnings
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 import pytest
 from cua_agent.computers import is_agent_computer
@@ -228,9 +231,81 @@ class TestRegisterAgentDecorator:
             _agent_configs.clear()
             _agent_configs.extend(original_configs)
 
+    def test_register_agent_without_tool_type(self):
+        """@register_agent without tool_type defaults to None"""
+        from cua_agent.decorators import _agent_configs, register_agent
+
+        # Clear registry for test
+        original_configs = _agent_configs.copy()
+        _agent_configs.clear()
+
+        try:
+
+            @register_agent(models=r"general-model.*")
+            class GeneralAgentConfig:
+                async def predict_step(self, **kwargs):
+                    pass
+
+                async def predict_click(self, **kwargs):
+                    pass
+
+                def get_capabilities(self):
+                    return ["step"]
+
+            # Find the registered config
+            from cua_agent.decorators import find_agent_config
+
+            config = find_agent_config("general-model-123")
+            assert config is not None
+            assert config.tool_type is None
+
+        finally:
+            # Restore original registry
+            _agent_configs.clear()
+            _agent_configs.extend(original_configs)
+
 
 class TestLocalhostRecognition:
     """Tests for Localhost compatibility with ComputerAgent tool resolution."""
+
+    @pytest.mark.asyncio
+    async def test_sandbox_detection_survives_missing_localhost_export(self, monkeypatch):
+        """Sandbox support should still work if cua_sandbox lacks a Localhost root export."""
+        import cua_agent.computers as computers_module
+
+        class FakeSandbox:
+            pass
+
+        fake_cua_sandbox = types.ModuleType("cua_sandbox")
+        fake_cua_sandbox.Sandbox = FakeSandbox
+
+        original_root = sys.modules.get("cua_sandbox")
+        original_localhost = sys.modules.get("cua_sandbox.localhost")
+
+        monkeypatch.setitem(sys.modules, "cua_sandbox", fake_cua_sandbox)
+        monkeypatch.delitem(sys.modules, "cua_sandbox.localhost", raising=False)
+
+        try:
+            importlib.reload(computers_module)
+
+            sandbox = FakeSandbox()
+            assert computers_module.cuaSandbox is FakeSandbox
+            assert computers_module.cuaLocalhost is None
+            assert computers_module.is_agent_computer(sandbox)
+            handler = await computers_module.make_computer_handler(sandbox)
+            assert handler.__class__.__name__ == "SandboxComputerHandler"
+        finally:
+            if original_root is not None:
+                monkeypatch.setitem(sys.modules, "cua_sandbox", original_root)
+            else:
+                monkeypatch.delitem(sys.modules, "cua_sandbox", raising=False)
+
+            if original_localhost is not None:
+                monkeypatch.setitem(sys.modules, "cua_sandbox.localhost", original_localhost)
+            else:
+                monkeypatch.delitem(sys.modules, "cua_sandbox.localhost", raising=False)
+
+            importlib.reload(computers_module)
 
     def test_is_agent_computer_accepts_localhost(self):
         """Localhost should be treated as a computer tool."""
@@ -272,35 +347,29 @@ class TestLocalhostRecognition:
             with pytest.raises(ValueError, match="does not expose a browser interface"):
                 await agent._resolve_tools(agent.tools, "browser")
 
-    def test_register_agent_without_tool_type(self):
-        """@register_agent without tool_type defaults to None"""
-        from cua_agent.decorators import _agent_configs, register_agent
 
-        # Clear registry for test
-        original_configs = _agent_configs.copy()
-        _agent_configs.clear()
+class TestSandboxComputerHandler:
+    """Tests for sandbox-backed computer handler behavior."""
 
-        try:
+    @pytest.mark.asyncio
+    async def test_drag_replays_path_with_mouse_down_move_up(self):
+        """Drag should use path points instead of calling Mouse.drag(path)."""
+        from cua_agent.computers.sandbox import SandboxComputerHandler
 
-            @register_agent(models=r"general-model.*")
-            class GeneralAgentConfig:
-                async def predict_step(self, **kwargs):
-                    pass
+        mouse = types.SimpleNamespace(
+            mouse_down=AsyncMock(),
+            move=AsyncMock(),
+            mouse_up=AsyncMock(),
+            drag=AsyncMock(),
+        )
+        sandbox = types.SimpleNamespace(mouse=mouse)
 
-                async def predict_click(self, **kwargs):
-                    pass
+        handler = SandboxComputerHandler(sandbox)
+        path = [{"x": 1, "y": 2}, {"x": 3, "y": 4}, {"x": 5, "y": 6}]
 
-                def get_capabilities(self):
-                    return ["step"]
+        await handler.drag(path=path)
 
-            # Find the registered config
-            from cua_agent.decorators import find_agent_config
-
-            config = find_agent_config("general-model-123")
-            assert config is not None
-            assert config.tool_type is None
-
-        finally:
-            # Restore original registry
-            _agent_configs.clear()
-            _agent_configs.extend(original_configs)
+        mouse.mouse_down.assert_awaited_once_with(1, 2, button="left")
+        assert mouse.move.await_args_list == [call(3, 4), call(5, 6)]
+        mouse.mouse_up.assert_awaited_once_with(5, 6, button="left")
+        mouse.drag.assert_not_awaited()

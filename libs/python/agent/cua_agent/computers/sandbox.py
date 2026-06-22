@@ -108,7 +108,12 @@ class SandboxComputerHandler(AsyncComputerHandler):
             path = [{"x": start_x, "y": start_y}, {"x": end_x, "y": end_y}]
         if not path:
             return
-        await self._sandbox.mouse.drag(path)
+        start = path[0]
+        await self._sandbox.mouse.mouse_down(start["x"], start["y"], button="left")
+        for point in path[1:]:
+            await self._sandbox.mouse.move(point["x"], point["y"])
+        end = path[-1]
+        await self._sandbox.mouse.mouse_up(end["x"], end["y"], button="left")
 
     async def get_current_url(self) -> str:
         return ""

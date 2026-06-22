@@ -15,11 +15,20 @@ except ImportError:
     cuaComputerHandler = None  # type: ignore[assignment]
 
 try:
-    from cua_sandbox import Localhost as cuaLocalhost
     from cua_sandbox import Sandbox as cuaSandbox
 except ImportError:
-    cuaLocalhost = None  # type: ignore[assignment,misc]
-    cuaSandbox = None  # type: ignore[assignment,misc]
+    try:
+        from cua_sandbox.sandbox import Sandbox as cuaSandbox
+    except ImportError:
+        cuaSandbox = None  # type: ignore[assignment,misc]
+
+try:
+    from cua_sandbox import Localhost as cuaLocalhost
+except ImportError:
+    try:
+        from cua_sandbox.localhost import Localhost as cuaLocalhost
+    except ImportError:
+        cuaLocalhost = None  # type: ignore[assignment,misc]
 
 from .base import AsyncComputerHandler
 from .custom import CustomComputerHandler
