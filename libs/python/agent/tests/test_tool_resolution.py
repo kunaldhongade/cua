@@ -327,6 +327,24 @@ class TestLocalhostRecognition:
         assert isinstance(handler, SandboxComputerHandler)
 
     @pytest.mark.asyncio
+    async def test_openai_agent_loop_accepts_localhost_as_computer_tool(self, capsys):
+        """Issue #1897 regression: Localhost should become a computer tool for openai/gpt-5.4."""
+        from cua_agent.agent import ComputerAgent
+        from cua_agent.computers.sandbox import SandboxComputerHandler
+
+        localhost_mod = pytest.importorskip("cua_sandbox.localhost")
+
+        host = localhost_mod.Localhost()
+        agent = ComputerAgent(model="openai/gpt-5.4", tools=[host])
+
+        await agent._initialize_computers()
+        captured = capsys.readouterr()
+
+        assert "Unknown tool type: Localhost()" not in captured.out
+        assert isinstance(agent.computer_handler, SandboxComputerHandler)
+        assert agent.tool_schemas == [{"type": "computer", "computer": host}]
+
+    @pytest.mark.asyncio
     async def test_browser_only_model_rejects_localhost_without_browser_interface(self):
         """Browser-only models should fail fast for Localhost instead of auto-wrapping."""
         from cua_agent.agent import ComputerAgent

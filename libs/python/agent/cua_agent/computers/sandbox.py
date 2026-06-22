@@ -3,7 +3,7 @@ Computer handler implementation wrapping a cua_sandbox.Sandbox instance.
 """
 
 import asyncio
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union, cast
 
 from .base import AsyncComputerHandler
 
@@ -17,13 +17,16 @@ class SandboxComputerHandler(AsyncComputerHandler):
     # ==== Computer-Use-Preview Action Space ====
 
     async def get_environment(self) -> Literal["windows", "mac", "linux", "browser"]:
-        return await self._sandbox.get_environment()
+        return cast(
+            Literal["windows", "mac", "linux", "browser"],
+            await self._sandbox.get_environment(),
+        )
 
     async def get_dimensions(self) -> tuple[int, int]:
-        return await self._sandbox.get_dimensions()
+        return cast(tuple[int, int], await self._sandbox.get_dimensions())
 
     async def screenshot(self, text: Optional[str] = None) -> str:
-        return await self._sandbox.screenshot_base64()
+        return cast(str, await self._sandbox.screenshot_base64())
 
     async def click(self, x: int, y: int, button: str = "left") -> None:
         if button == "right":

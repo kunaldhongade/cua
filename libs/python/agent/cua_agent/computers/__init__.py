@@ -6,36 +6,63 @@ computer interface types, supporting both the ComputerHandler protocol and the
 Computer library interface.
 """
 
-try:
-    from computer import Computer as cuaComputer
+from typing import Any, cast
 
-    from .cua import cuaComputerHandler
+__all__ = [
+    "AsyncComputerHandler",
+    "CustomComputerHandler",
+    "SandboxComputerHandler",
+    "is_agent_computer",
+    "make_computer_handler",
+]
+
+cuaComputer: type[Any] | None = None
+cuaComputerHandler: type[Any] | None = None
+
+try:
+    from computer import Computer as _cuaComputer
+
+    from .cua import cuaComputerHandler as _cuaComputerHandler
+
+    cuaComputer = _cuaComputer
+    cuaComputerHandler = _cuaComputerHandler
 except ImportError:
-    cuaComputer = None  # type: ignore[assignment,misc]
-    cuaComputerHandler = None  # type: ignore[assignment]
+    pass
+
+cuaSandbox: type[Any] | None = None
 
 try:
-    from cua_sandbox import Sandbox as cuaSandbox
+    from cua_sandbox import Sandbox as _cuaSandbox
+
+    cuaSandbox = _cuaSandbox
 except ImportError:
     try:
-        from cua_sandbox.sandbox import Sandbox as cuaSandbox
+        from cua_sandbox.sandbox import Sandbox as _cuaSandbox
+
+        cuaSandbox = _cuaSandbox
     except ImportError:
-        cuaSandbox = None  # type: ignore[assignment,misc]
+        pass
+
+cuaLocalhost: type[Any] | None = None
 
 try:
-    from cua_sandbox import Localhost as cuaLocalhost
+    from cua_sandbox import Localhost as _cuaLocalhost
+
+    cuaLocalhost = _cuaLocalhost
 except ImportError:
     try:
-        from cua_sandbox.localhost import Localhost as cuaLocalhost
+        from cua_sandbox.localhost import Localhost as _cuaLocalhost
+
+        cuaLocalhost = _cuaLocalhost
     except ImportError:
-        cuaLocalhost = None  # type: ignore[assignment,misc]
+        pass
 
 from .base import AsyncComputerHandler
 from .custom import CustomComputerHandler
 from .sandbox import SandboxComputerHandler
 
 
-def is_agent_computer(computer):
+def is_agent_computer(computer: object) -> bool:
     """Check if the given computer is a ComputerHandler or Cua Computer."""
     return (
         isinstance(computer, AsyncComputerHandler)
@@ -46,7 +73,7 @@ def is_agent_computer(computer):
     )  # and "screenshot" in computer)
 
 
-async def make_computer_handler(computer):
+async def make_computer_handler(computer: object) -> AsyncComputerHandler:
     """
     Create a computer handler from a computer interface.
 
@@ -62,9 +89,13 @@ async def make_computer_handler(computer):
     """
     if isinstance(computer, AsyncComputerHandler):
         return computer
-    if cuaComputer is not None and isinstance(computer, cuaComputer):
-        computer_handler = cuaComputerHandler(computer)
-        await computer_handler._initialize()
+    if (
+        cuaComputer is not None
+        and cuaComputerHandler is not None
+        and isinstance(computer, cuaComputer)
+    ):
+        computer_handler = cast(AsyncComputerHandler, cuaComputerHandler(computer))
+        await cast(Any, computer_handler)._initialize()
         return computer_handler
     if cuaSandbox is not None and isinstance(computer, cuaSandbox):
         return SandboxComputerHandler(computer)
