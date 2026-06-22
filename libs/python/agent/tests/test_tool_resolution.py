@@ -228,6 +228,50 @@ class TestRegisterAgentDecorator:
             _agent_configs.clear()
             _agent_configs.extend(original_configs)
 
+
+class TestLocalhostRecognition:
+    """Tests for Localhost compatibility with ComputerAgent tool resolution."""
+
+    def test_is_agent_computer_accepts_localhost(self):
+        """Localhost should be treated as a computer tool."""
+        localhost_mod = pytest.importorskip("cua_sandbox.localhost")
+
+        host = localhost_mod.Localhost()
+        assert is_agent_computer(host)
+
+    @pytest.mark.asyncio
+    async def test_make_computer_handler_accepts_localhost(self):
+        """Localhost should produce a computer handler instead of an unknown-tool warning."""
+        from cua_agent.computers import make_computer_handler
+        from cua_agent.computers.sandbox import SandboxComputerHandler
+        localhost_mod = pytest.importorskip("cua_sandbox.localhost")
+
+        host = localhost_mod.Localhost()
+        handler = await make_computer_handler(host)
+
+        assert isinstance(handler, SandboxComputerHandler)
+
+    @pytest.mark.asyncio
+    async def test_browser_only_model_rejects_localhost_without_browser_interface(self):
+        """Browser-only models should fail fast for Localhost instead of auto-wrapping."""
+        from cua_agent.agent import ComputerAgent
+
+        localhost_mod = pytest.importorskip("cua_sandbox.localhost")
+
+        fara_config = AgentConfigInfo(
+            agent_class=MockAgentConfig,
+            models_regex=r"(?i).*fara.*",
+            priority=0,
+            tool_type="browser",
+        )
+
+        host = localhost_mod.Localhost()
+
+        with patch("cua_agent.agent.find_agent_config", return_value=fara_config):
+            agent = ComputerAgent(model="cua/microsoft/fara-7b", tools=[host])
+            with pytest.raises(ValueError, match="does not expose a browser interface"):
+                await agent._resolve_tools(agent.tools, "browser")
+
     def test_register_agent_without_tool_type(self):
         """@register_agent without tool_type defaults to None"""
         from cua_agent.decorators import _agent_configs, register_agent

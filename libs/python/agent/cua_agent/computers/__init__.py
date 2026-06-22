@@ -15,8 +15,10 @@ except ImportError:
     cuaComputerHandler = None  # type: ignore[assignment]
 
 try:
+    from cua_sandbox import Localhost as cuaLocalhost
     from cua_sandbox import Sandbox as cuaSandbox
 except ImportError:
+    cuaLocalhost = None  # type: ignore[assignment,misc]
     cuaSandbox = None  # type: ignore[assignment,misc]
 
 from .base import AsyncComputerHandler
@@ -30,6 +32,7 @@ def is_agent_computer(computer):
         isinstance(computer, AsyncComputerHandler)
         or (cuaComputer is not None and isinstance(computer, cuaComputer))
         or (cuaSandbox is not None and isinstance(computer, cuaSandbox))
+        or (cuaLocalhost is not None and isinstance(computer, cuaLocalhost))
         or (isinstance(computer, dict))
     )  # and "screenshot" in computer)
 
@@ -55,6 +58,8 @@ async def make_computer_handler(computer):
         await computer_handler._initialize()
         return computer_handler
     if cuaSandbox is not None and isinstance(computer, cuaSandbox):
+        return SandboxComputerHandler(computer)
+    if cuaLocalhost is not None and isinstance(computer, cuaLocalhost):
         return SandboxComputerHandler(computer)
     if isinstance(computer, dict):
         return CustomComputerHandler(computer)

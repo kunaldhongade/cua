@@ -509,6 +509,14 @@ class ComputerAgent:
                             # Fallback: use the tool itself as interface
                             interface = tool
 
+                    if not hasattr(interface, "playwright_exec"):
+                        raise ValueError(
+                            "Model requires browser tools, but tool "
+                            f"{tool!r} does not expose a browser interface with "
+                            "`playwright_exec`. Pass BrowserTool explicitly or use a "
+                            "Computer tool with browser automation support."
+                        )
+
                     warnings.warn(
                         "Model requires browser tools. "
                         "Auto-wrapping Computer to BrowserTool. "
